@@ -1,0 +1,35 @@
+# Unity-generated files and local preferences
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/Assets/AddressableAssetsData/*/*.bin*
+/Assets/StreamingAssets/aa.meta
+/Assets/StreamingAssets/aa/
+
+# Local tools and IDEs
+/opencode.json
+/.vs/
+/.vscode/
+/.idea/
+*.csproj
+*.sln
+*.slnx
+*.user
+*.suo
+*.log
+.DS_Store
+Thumbs.db
+
+# Signing and local environment files
+*.keystore
+*.jks
+*.pfx
+*.p12
+.env
+.env.*

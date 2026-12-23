@@ -1,0 +1,5 @@
+{
+  "name": "BlockyTidy.Tests",
+  "references": ["BlockyTidy.Domain", "BlockyTidy.Presentation", "UnityEngine.UI"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

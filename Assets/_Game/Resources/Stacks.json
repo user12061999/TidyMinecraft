@@ -1,0 +1,9 @@
+{
+  "capacity":4,"active":2,
+  "orders":[{"group":2,"count":3},{"group":3,"count":3},{"group":0,"count":3},{"group":4,"count":3}],
+  "items":[
+    {"x":-2,"z":1,"group":0},{"x":-1,"z":1,"group":2},{"x":0,"z":1,"group":4},{"x":1,"z":1,"group":3},{"x":2,"z":1,"group":0},
+    {"x":-2,"z":-1,"group":3},{"x":-1,"z":-1,"group":4},{"x":0,"z":-1,"group":0},{"x":1,"z":-1,"group":2},{"x":2,"z":-1,"group":4},
+    {"x":-2,"z":1,"layer":1,"group":2},{"x":2,"z":-1,"layer":1,"group":3}
+  ]
+}

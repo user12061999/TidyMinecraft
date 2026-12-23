@@ -1,0 +1,4 @@
+{
+  "name": "BlockyTidy.Presentation",
+  "references": ["BlockyTidy.Domain", "Unity.InputSystem", "UnityEngine.UI"]
+}
