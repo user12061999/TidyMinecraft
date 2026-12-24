@@ -5,81 +5,168 @@ using Object = UnityEngine.Object;
 
 namespace BlockyTidy
 {
-    // Pixel coordinates start at the lower left. All sprites share one point-filtered atlas.
+    // Pixel art for the flat HUD parts. All sprites share one atlas and one pixel size.
+    // Each art pixel covers several texels: bilinear filtering then keeps edges sharp and pixels even on any screen.
     internal sealed class CabinArt : IDisposable
     {
-        readonly Texture2D atlas = new Texture2D(128,64,TextureFormat.RGBA32,false)
-            { filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp, name="Cedar HUD" };
-        readonly List<Sprite> sprites = new List<Sprite>();
-        public readonly Sprite Chest, Lid, Slot, Frame, Button, Star;
+        const int Width=112, Height=28, Texels=4;
+        public const float Pixel=5; // HUD units per art pixel.
+        public const float SliceScale=Texels/Pixel;
+        const string Outline="2B1B26";
+
+        readonly Color32[] pixels=new Color32[Width*Height*Texels*Texels];
+        readonly Texture2D atlas=new Texture2D(Width*Texels,Height*Texels,TextureFormat.RGBA32,false)
+            { filterMode=FilterMode.Bilinear, wrapMode=TextureWrapMode.Clamp, name="Cedar HUD" };
+        readonly List<Sprite> sprites=new List<Sprite>();
+        public readonly Sprite Sign, Button, Disabled, Track, Fill, Paper, Star, Spark, Undo, Hint, Shuffle, Slot, Restart;
         int ox,oy;
 
         void Paint(int x,int y,int w,int h,string hex)
         {
-            Color c=VoxelRoom.Tint(hex);
-            for(int i=x;i<x+w;i++) for(int j=y;j<y+h;j++) atlas.SetPixel(ox+i,oy+j,c);
+            Color32 c=VoxelRoom.Tint(hex);
+            for(int j=(oy+y)*Texels;j<(oy+y+h)*Texels;j++)
+            for(int i=(ox+x)*Texels;i<(ox+x+w)*Texels;i++) pixels[j*Width*Texels+i]=c;
         }
 
         Sprite Cut(int width,int height,int border=0)
         {
-            var s=Sprite.Create(atlas,new Rect(ox,oy,width,height),Vector2.one*.5f,100,0,SpriteMeshType.FullRect,Vector4.one*border);
+            var area=new Rect(ox*Texels,oy*Texels,width*Texels,height*Texels);
+            var s=Sprite.Create(atlas,area,Vector2.one*.5f,100,0,SpriteMeshType.FullRect,Vector4.one*(border*Texels));
             sprites.Add(s);
+            ox+=width+1;
             return s;
         }
 
-        void FrameRect(int width,int height,string border,string face,string shine,string shade)
+        // A bevelled plate: light along the top, a darker lip along the bottom.
+        Sprite Plate(string outline,string face,string shine,string shade)
         {
-            Paint(1,0,width-2,height,border);
-            Paint(0,1,width,height-2,border);
-            Paint(1,1,width-2,height-2,shade);
-            Paint(1,3,width-2,height-4,face);
-            Paint(2,height-2,width-4,1,shine);
+            const int size=11;
+            Paint(1,0,size-2,size,outline);
+            Paint(0,1,size,size-2,outline);
+            Paint(1,1,size-2,2,shade);
+            Paint(1,3,size-2,size-4,face);
+            Paint(2,size-2,size-4,1,shine);
+            return Cut(size,size,4);
+        }
+
+        static string Ink(char c)=>c switch
+        {
+            'k'=>Outline, 'w'=>"FFF6D8",
+            'y'=>"FFCE45", 'l'=>"FFF3B0", 'o'=>"E8952B",
+            's'=>"C7D3D3", 'S'=>"8FA3A8",
+            'g'=>"8EDB5A", 'G'=>"4FAE4C", 'b'=>"6FC8EE", 'B'=>"3A8FD0",
+            'r'=>"EDB068", 'R'=>"B4632F", 'd'=>"54302F",
+            _=>null
+        };
+
+        // Rows run from top to bottom. Dots are transparent.
+        Sprite Icon(params string[] rows)
+        {
+            for(int y=0;y<rows.Length;y++)
+            for(int x=0;x<rows[y].Length;x++)
+                if(Ink(rows[y][x]) is string hex) Paint(x,rows.Length-1-y,1,1,hex);
+            return Cut(rows[0].Length,rows.Length);
         }
 
         public CabinArt()
         {
-            atlas.SetPixels32(new Color32[atlas.width*atlas.height]);
-            const string dark="492E35", cream="FFF3BF";
-            FrameRect(38,16,dark,"B66035","F8B655","713536");
-            Paint(1,12,36,3,"582937");
-            Paint(3,13,32,2,"311E2D");
-            Paint(2,9,34,2,"E6893D");
-            Paint(2,5,34,1,"91402F");
-            foreach(int x in new[]{3,30})
-            {
-                Paint(x,1,5,11,dark);
-                Paint(x+1,2,3,10,"E59731");
-                Paint(x+1,10,3,2,"FFE072");
-                Paint(x+2,4,1,1,cream);
-            }
-            Paint(10,2,18,9,dark);
-            Paint(11,3,16,7,"633535");
-            Chest=Cut(38,16);
-            ox=40;
-            FrameRect(38,10,dark,"D77937","FFE49B","8E412A");
-            Paint(2,5,34,1,"B05B2D");
-            foreach(int x in new[]{3,30})
-            {
-                Paint(x,1,5,8,dark);
-                Paint(x+1,1,3,8,"FFBC3E");
-                Paint(x+1,6,3,2,cream);
-            }
-            Lid=Cut(38,10);
-            ox=80;
-            FrameRect(20,20,"172F40","335066","678394","203541");
-            Paint(2,2,16,16,"71949A");
-            Paint(2,4,16,14,"496C76");
-            Paint(3,5,14,12,"3C5967");
-            Slot=Cut(20,20);
-            ox=102;
-            FrameRect(15,15,"192F42","2C4955","587A7C","1D3846");
-            Frame=Cut(15,15,4);
-            oy=18;
-            FrameRect(15,15,"643834","DB7435","FFD579","A4482A");
-            Button=Cut(15,15,4);
-            ox=119; oy=0;
-            Paint(3,0,1,7,"FFCE4B"); Paint(0,3,7,1,"FFCE4B"); Paint(2,2,3,3,"FFFAB8");
-            Star=Cut(7,7);
+            Sign=Plate(Outline,"6A3E37","96614A","4A2A2D");
+            Button=Plate("17323B","3C8A8E","86D3C6","245A62");
+            Disabled=Plate("33303A","7C8288","A3AAAE","565B63");
+            Paint(1,0,5,7,Outline);
+            Paint(0,1,7,5,Outline);
+            Paint(1,1,5,5,"3F2A36");
+            Track=Cut(7,7,2);
+            Paint(0,0,5,5,"FFB938");
+            Paint(0,0,5,1,"E8952B");
+            Paint(0,3,5,1,"FFE795");
+            Fill=Cut(5,5,2);
+            Paint(1,0,3,5,"FFF6D8");
+            Paint(0,1,5,3,"FFF6D8");
+            Paper=Cut(5,5,2);
+            Paint(3,0,1,7,"FFCE4B");
+            Paint(0,3,7,1,"FFCE4B");
+            Paint(2,2,3,3,"FFFAB8");
+            Spark=Cut(7,7);
+
+            ox=0;
+            oy=13;
+            Restart=Icon(
+                "...kkkk.kk.",
+                "..kwwwwkwk.",
+                ".kwwwwwwwk.",
+                "kwwkkkwwwk.",
+                "kwk..kwwwk.",
+                "kwk..kkkkk.",
+                "kwk........",
+                "kwwk...kkk.",
+                ".kwwkkkwwk.",
+                "..kwwwwwk..",
+                "...kkkkk...");
+            Undo=Icon(
+                "....kk.......",
+                "...kwk.......",
+                "..kwwkkkkkk..",
+                ".kwwwwwwwwwk.",
+                "kwwwwwwwwwwwk",
+                ".kwwwkkkkkwwk",
+                "..kwwk...kwwk",
+                "...kwk...kwwk",
+                "....kk.kkkwwk",
+                "......kwwwwk.",
+                "......kkkkk..");
+            Hint=Icon(
+                "...kkkkk...",
+                "..kyyyyyk..",
+                ".kyllyyyyk.",
+                "kyllyyyyyyk",
+                "kylyyyyyyyk",
+                "kyyyyyyyyok",
+                ".kyyyyyyok.",
+                "..kyyyyok..",
+                "...kyyok...",
+                "...kssSk...",
+                "...ksSSk...",
+                "....kkk....");
+            Shuffle=Icon(
+                ".........kk...",
+                "kkkkkkkkkkgk..",
+                "kgggggggggggk.",
+                "kGGGGGGGGGGGGk",
+                "kkkkkkkkkkGk..",
+                "...kk....kk...",
+                "..kbkkkkkkkkkk",
+                ".kbbbbbbbbbbbk",
+                "kBBBBBBBBBBBBk",
+                "..kBkkkkkkkkkk",
+                "...kk.........");
+            Slot=Icon(
+                "kkkkkkkkkkkk",
+                "krrrrrrrrrrk",
+                "krddddddddrk",
+                "krdddwwdddrk",
+                "krdddwwdddrk",
+                "krdwwwwwwdrk",
+                "krdwwwwwwdrk",
+                "krdddwwdddrk",
+                "krdddwwdddrk",
+                "krddddddddrk",
+                "kRRRRRRRRRRk",
+                "kkkkkkkkkkkk");
+            Star=Icon(
+                "......k......",
+                ".....kyk.....",
+                ".....kyk.....",
+                "....klyyk....",
+                "kkkkklyykkkkk",
+                "kyylllyyyyyok",
+                ".kyyyyyyyyok.",
+                "..kyyyyyyok..",
+                "..kyyyyyyok..",
+                ".kyyyyoyyyok.",
+                ".kyyokkkyyok.",
+                ".kkkk...kkkk.");
+            atlas.SetPixels32(pixels);
             atlas.Apply(false,true);
         }
 

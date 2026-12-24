@@ -18,6 +18,8 @@ namespace BlockyTidy
         public GameObject workshop;
         public GameObject Room(bool alternate)=>alternate && workshop ? workshop : room;
         public Material dim;
+        [Tooltip("Shared by the HUD chests, crates and sky.")]
+        public Material voxel;
         [Tooltip("Array indices are saved group IDs. Append new entries; don't reorder existing ones.")]
         public Entry[] groups;
         public static ItemCatalog Load() => Resources.Load<ItemCatalog>("ItemCatalog");

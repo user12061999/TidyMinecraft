@@ -11,7 +11,7 @@ namespace BlockyTidy
         Level level;
         Session state;
         ItemCatalog catalog;
-        Vector3[] scales;
+        float[] seats; // Where each piece sits along the crates, in slots.
         CabinHud hud;
         Campaign campaign;
         CabinSound sound;
@@ -33,7 +33,7 @@ namespace BlockyTidy
         {
             catalog=ItemCatalog.Load();
             glow=new MaterialPropertyBlock();
-            glow.SetColor("_Tint",new Color(1.22f,1.16f,1.08f,1));
+            glow.SetColor("_Tint",VoxelRoom.Glow);
 #if UNITY_EDITOR
             var draft=FindFirstObjectByType<LevelDraft>();
             if(draft)
@@ -78,8 +78,8 @@ namespace BlockyTidy
             board.SetParent(transform,false);
             cam.backgroundColor=VoxelRoom.Tint(level.workshop?"B5C7E8":"C1E4DF");
             VoxelRoom.Arrange(Instantiate(catalog.Room(level.workshop),board).transform,level);
-            hud=new CabinHud(transform,level,catalog,campaign);
-            scales=new Vector3[level.items.Length];
+            hud=new CabinHud(transform,cam,level,catalog,campaign);
+            seats=new float[level.items.Length];
             pieces=new Transform[level.items.Length];
             dimmed=new bool[pieces.Length];
             for(int i=0;i<pieces.Length;i++)
@@ -138,7 +138,6 @@ namespace BlockyTidy
                 var t=entry.Key.transform;
                 var p=level.items[entry.Value];
                 VoxelRoom.Place(t,p,catalog);
-                scales[entry.Value]=t.localScale;
                 t.gameObject.SetActive(true);
                 entry.Key.enabled=true;
                 dimmed[entry.Value]=state.Blocked(entry.Value);
@@ -170,6 +169,7 @@ namespace BlockyTidy
             pan=Vector2.ClampMagnitude(pan,6*(zoom-1)/zoom);
             t.position=new Vector3(.6f,1.5f,.6f)-t.forward*25
                 +t.right*(pan.x-shift.x*unit)+t.up*(pan.y-shift.y*unit);
+            hud.Follow();
         }
 
         void Update()
@@ -217,6 +217,20 @@ namespace BlockyTidy
             if(dragging) return;
             if(hud.RestartAt(point) && !hud.RestartAt(start)) return;
             Tap(point);
+        }
+
+        // Waiting pieces sit in the crates and slide along when an earlier one leaves.
+        void LateUpdate()
+        {
+            for(int i=0;i<state.Tray.Count;i++)
+            {
+                int id=state.Tray[i];
+                seats[id]=Mathf.MoveTowards(seats[id],i,Time.deltaTime*12);
+                if(state.At(id)!=Location.Tray) continue;
+                var seat=hud.Crate(seats[id]);
+                pieces[id].SetPositionAndRotation(seat.Position,seat.Rotation);
+                pieces[id].localScale=Vector3.one*(seat.Scale*catalog.groups[level.items[id].group].scale);
+            }
         }
 
         public void Tap(Vector2 point)
@@ -296,29 +310,32 @@ namespace BlockyTidy
         IEnumerator Fly(int id)
         {
             var t=pieces[id];
-            t.gameObject.SetActive(true);
             bool toTray=state.At(id)==Location.ToTray;
-            Vector3 origin=cam.WorldToScreenPoint(t.position+Vector3.up*(.4f*t.localScale.y));
+            if(toTray)
+            {
+                int index=0;
+                while(state.Tray[index]!=id) index++;
+                seats[id]=index;
+            }
+            float size=t.localScale.x, full=catalog.groups[level.items[id].group].scale;
+            var turn=t.rotation;
+            Vector3 origin=cam.WorldToScreenPoint(t.position);
             for(float f=0;f<1;f+=Time.deltaTime/.32f)
             {
-                Vector3 target;
-                if(toTray)
-                {
-                    int index=0;
-                    while(state.Tray[index]!=id) index++;
-                    target=hud.Slot(index);
-                }
-                else target=hud.Chest(state.Destination(id));
-                var p=Vector3.Lerp(origin,target,Mathf.SmoothStep(0,1,f));
-                p.y+=Mathf.Sin(Mathf.PI*f)*Screen.height*.055f;
-                p.z=8;
-                float scale=1-.6f*f+.25f*Mathf.Sin(Mathf.PI*f)+.16f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(f*4));
-                t.localScale=scales[id]*scale;
-                t.position=cam.ScreenToWorldPoint(p)-Vector3.up*(.4f*t.localScale.y);
+                var seat=toTray ? hud.Crate(seats[id]) : hud.Chest(state.Destination(id));
+                float ease=Mathf.SmoothStep(0,1,f), hop=Mathf.Sin(Mathf.PI*f);
+                var target=cam.WorldToScreenPoint(seat.Position);
+                var p=Vector3.Lerp(origin,target,ease);
+                p.y+=hop*Screen.height*.055f;
+                // Pass in front of everything, then settle to the depth of the chest or crate.
+                p.z=Mathf.Lerp(8,target.z,Mathf.InverseLerp(.75f,1,f));
+                t.SetPositionAndRotation(cam.ScreenToWorldPoint(p),Quaternion.Slerp(turn,seat.Rotation,ease));
+                float pop=1+.2f*hop+.12f*Mathf.Sin(Mathf.PI*Mathf.Clamp01(f*4));
+                t.localScale=Vector3.one*(Mathf.Lerp(size,seat.Scale*full,ease)*pop);
                 yield return null;
             }
             moving.Remove(id);
-            t.gameObject.SetActive(false);
+            if(!toTray) t.gameObject.SetActive(false);
             bool completed=false;
             if(!toTray)
             {

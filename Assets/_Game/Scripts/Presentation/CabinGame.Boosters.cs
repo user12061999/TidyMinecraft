@@ -13,7 +13,7 @@ namespace BlockyTidy
         void RebuildHud()
         {
             hud.Dispose();
-            hud=new CabinHud(transform,level,catalog,campaign);
+            hud=new CabinHud(transform,cam,level,catalog,campaign);
             FitCamera();
         }
 
@@ -40,18 +40,18 @@ namespace BlockyTidy
             {
                 state=undo;
                 undo=null;
-                hud.Animate(true);
                 for(int i=0;i<pieces.Length;i++)
                 {
                     var t=pieces[i];
                     bool visible=state.At(i)==Location.Board;
-                    t.gameObject.SetActive(visible);
+                    t.gameObject.SetActive(visible || state.At(i)==Location.Tray);
                     t.GetComponent<BoxCollider>().enabled=visible;
                     if(!visible) continue;
                     VoxelRoom.Place(t,level.items[i],catalog);
                     dimmed[i]=state.Blocked(i);
                     Shade(i);
                 }
+                for(int i=0;i<state.Tray.Count;i++) seats[state.Tray[i]]=i;
                 Physics.SyncTransforms();
             }
             else if(button==1)
@@ -82,6 +82,7 @@ namespace BlockyTidy
             }
             sound.Pick();
             Synchronize();
+            hud.Animate(true);
         }
 
         void SetGroup(int id,int group)
@@ -93,7 +94,6 @@ namespace BlockyTidy
             t.name=entry.name;
             t.GetComponent<MeshFilter>().sharedMesh=entry.prefab.GetComponent<MeshFilter>().sharedMesh;
             VoxelRoom.Place(t,level.items[id],catalog);
-            scales[id]=t.localScale;
             Shade(id);
         }
 

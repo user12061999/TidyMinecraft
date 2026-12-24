@@ -15,6 +15,7 @@ MonoBehaviour:
   room: {fileID: 7494341941952786666, guid: 20e9b8b45e58501418aacb7562e50308, type: 3}
   workshop: {fileID: 2447175158959029121, guid: 427d7edd115380043bc8d3cd5afda5f2, type: 3}
   dim: {fileID: 2100000, guid: a4a3151dd99e24143ba87510ee00a698, type: 2}
+  voxel: {fileID: 2100000, guid: b5dc448ac398ffa43b925e6cde2a77d6, type: 2}
   groups:
   - name: Apple
     prefab: {fileID: 6398087328167682331, guid: 16b078976f5b23942b137625e7ddab3d, type: 3}

@@ -63,6 +63,43 @@ namespace BlockyTidy.Tests
             Assert.IsTrue(boxes.All(b=>b.enabled));
         }
 
+        [UnityTest] public IEnumerator WaitingPiecesStayVisibleInTheirCrates()
+        {
+            yield return SceneManager.LoadSceneAsync("Gameplay");
+            yield return null;
+            Physics.SyncTransforms();
+            var game=Object.FindFirstObjectByType<CabinGame>();
+            var cam=Camera.main;
+            var boxes=game.GetComponentsInChildren<BoxCollider>();
+            void CheckCrates(params int[] waiting)
+            {
+                float left=0, top=FindLabel("UNDO").transform.position.y;
+                foreach(int uid in waiting)
+                {
+                    var piece=boxes[uid-1].transform;
+                    var p=cam.WorldToScreenPoint(piece.position);
+                    Assert.IsTrue(piece.gameObject.activeInHierarchy,"Hidden item "+uid);
+                    Assert.That(p.y,Is.InRange(0f,top));
+                    Assert.That(p.x,Is.GreaterThan(left).And.LessThan(Screen.width));
+                    left=p.x;
+                }
+            }
+            foreach(int uid in new[]{29,30})
+            {
+                game.Tap(cam.WorldToScreenPoint(boxes[uid-1].bounds.center));
+                yield return new WaitForSeconds(.45f);
+            }
+            CheckCrates(29,30);
+            game.Tap(FindLabel("+1 SLOT").transform.position);
+            yield return null;
+            CheckCrates(29,30);
+            game.Tap(FindLabel("UNDO").transform.position);
+            yield return null;
+            CheckCrates(29);
+            Assert.IsTrue(boxes[29].enabled);
+            Assert.Greater(cam.WorldToScreenPoint(boxes[29].transform.position).y,FindLabel("UNDO").transform.position.y);
+        }
+
         [UnityTest] public IEnumerator CampaignAutoPlayAndResume()
         {
             PlayerPrefs.DeleteKey(Save);
