@@ -3,52 +3,52 @@ using UnityEngine.UI;
 
 namespace BlockyTidy
 {
+    // Text, buttons and panels live on the canvas. CabinProps draws the chests and crates behind them.
     internal sealed class CabinHud
     {
         readonly CabinArt art=new CabinArt();
-        readonly ItemCatalog catalog;
+        readonly CabinProps props;
+        readonly Camera camera;
         readonly Canvas canvas;
-        readonly RectTransform header, footer, progress;
-        readonly Font font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        readonly Text score, message, restart;
+        readonly RectTransform header, footer, progress, restart, note, result, action;
+        readonly Font font=Resources.Load<Font>("CedarPixel");
+        readonly Text score, message, heading, next;
+        readonly Image star;
         readonly Campaign campaign;
-        readonly RectTransform result;
-        readonly Text heading,action;
-        bool warning;
-        readonly Text[] boosts=new Text[4];
-        public int BoosterAt(Vector2 point)
-        {
-            for(int i=0;i<boosts.Length;i++)
-                if(RectTransformUtility.RectangleContainsScreenPoint(boosts[i].rectTransform,point)) return i;
-            return -1;
-        }
-        public void Boosters(bool idle,bool undo,bool shuffle,bool extra)
-        {
-            for(int i=0;i<boosts.Length;i++)
-            {
-                bool enabled=i==0?undo:idle && (i==1 || (i==2?shuffle:extra));
-                boosts[i].transform.parent.GetComponent<Image>().color=enabled?Color.white:new Color(.45f,.45f,.5f);
-            }
-        }
-        public void Notify(string text)=>message.text=text;
-        public bool ActionAt(Vector2 point) => result.gameObject.activeSelf && RectTransformUtility.RectangleContainsScreenPoint(action.rectTransform,point);
-        readonly Image[] tray, cells;
+        readonly Booster[] boosts=new Booster[4];
         readonly ChestView[] chests;
-        const string Ink="233B49", Paper="FFF6D8";
+        readonly int slots;
+        bool warning;
+        const string Ink="2F3B46", Paper="FFF6D8", Drop="2B1B26";
+        const float Swing=.12f, Rest=.05f, Pop=.3f, Thud=.24f, Burst=.38f; // Seconds.
+
         public Rect PlayArea { get; private set; }
-        public bool RestartAt(Vector2 point) => RectTransformUtility.RectangleContainsScreenPoint(restart.rectTransform,point);
-        public Vector3 Chest(int slot) => chests[slot].Root.position;
-        public Vector3 Slot(int slot) => tray[slot].transform.position;
-        public void Dispose() { canvas.gameObject.SetActive(false); Object.Destroy(canvas.gameObject); art.Dispose(); }
+
+        sealed class Booster { public RectTransform Area; public Image Plate, Icon; public Text Label; }
 
         sealed class ChestView
         {
-            public RectTransform Root, Lid;
-            public Image Icon;
             public Text Count;
-            public readonly RectTransform[] Stars=new RectTransform[7];
-            public float TimeLeft;
-            public bool Complete;
+            public string Caption="";
+            public int Group=-1;
+            public readonly RectTransform[] Sparks=new RectTransform[7];
+            public float Lid, Hold, Pop, Thud, Burst;
+            public bool Closing, Big;
+        }
+
+        static bool Inside(RectTransform area,Vector2 point)=>RectTransformUtility.RectangleContainsScreenPoint(area,point);
+        public bool RestartAt(Vector2 point)=>Inside(restart,point);
+        public bool ActionAt(Vector2 point)=>result.gameObject.activeSelf && Inside(action,point);
+        public int BoosterAt(Vector2 point)=>System.Array.FindIndex(boosts,b=>Inside(b.Area,point));
+        public CabinProps.Seat Chest(int slot)=>props.Chest(slot);
+        public CabinProps.Seat Crate(float index)=>props.Crate(index);
+
+        public void Dispose()
+        {
+            canvas.gameObject.SetActive(false);
+            Object.Destroy(canvas.gameObject);
+            props.Dispose();
+            art.Dispose();
         }
 
         static RectTransform RectAt(Transform parent,string name,float x,float y,float w,float h)
@@ -60,37 +60,48 @@ namespace BlockyTidy
             return t;
         }
 
-        static Image Draw(Transform parent,Sprite sprite,float x,float y,float w,float h,string color="FFFFFF")
+        static Image Draw(Transform parent,Sprite sprite,float x,float y,float w,float h)
         {
             var img=RectAt(parent,"Art",x,y,w,h).gameObject.AddComponent<Image>();
             img.sprite=sprite;
             img.raycastTarget=false;
-            img.color=VoxelRoom.Tint(color);
             if(sprite && sprite.border!=Vector4.zero)
             {
                 img.type=Image.Type.Sliced;
-                img.pixelsPerUnitMultiplier=.19f;
+                img.pixelsPerUnitMultiplier=CabinArt.SliceScale;
             }
             return img;
         }
 
-        Text Label(Transform parent,string caption,float x,float y,float w,float h,int size,string color=Paper)
+        // Icons keep the shared pixel size instead of stretching to fit.
+        static Image Icon(Transform parent,Sprite sprite,float x,float y)
+        {
+            var size=sprite.rect.size/CabinArt.SliceScale;
+            return Draw(parent,sprite,x,y,size.x,size.y);
+        }
+
+        Text Label(Transform parent,string caption,float x,float y,float w,float h,int size,string color=Paper,bool shadow=true)
         {
             var text=RectAt(parent,"Label",x,y,w,h).gameObject.AddComponent<Text>();
             text.raycastTarget=false;
             text.font=font;
             text.fontSize=size;
-            text.fontStyle=FontStyle.Bold;
             text.alignment=TextAnchor.MiddleCenter;
             text.color=VoxelRoom.Tint(color);
             text.text=caption;
+            if(!shadow) return text;
+            var drop=text.gameObject.AddComponent<Shadow>();
+            drop.effectColor=VoxelRoom.Tint(Drop);
+            drop.effectDistance=new Vector2(size,-size)/10; // One font pixel.
             return text;
         }
 
-        public CabinHud(Transform root,Level level,ItemCatalog catalog,Campaign campaign)
+        public CabinHud(Transform root,Camera camera,Level level,ItemCatalog catalog,Campaign campaign)
         {
             this.campaign=campaign;
-            this.catalog=catalog;
+            this.camera=camera;
+            slots=level.capacity;
+            props=new CabinProps(camera.transform,level,catalog);
             canvas=new GameObject("Cabin HUD",typeof(Canvas)).GetComponent<Canvas>();
             canvas.transform.SetParent(root,false);
             canvas.renderMode=RenderMode.ScreenSpaceOverlay;
@@ -98,54 +109,53 @@ namespace BlockyTidy
             footer=RectAt(canvas.transform,"Inventory",0,0,1000,0);
             header.anchorMin=header.anchorMax=new Vector2(.5f,1);
             footer.anchorMin=footer.anchorMax=new Vector2(.5f,0);
-            Draw(header,art.Frame,-125,-85,690,112);
-            Label(header,campaign?.Title ?? "CEDAR CABIN",-290,-83,340,83,43);
-            Draw(header,null,-104,-83,4,53,"628783");
-            Draw(header,art.Star,-51,-81,52,52);
-            score=Label(header,"",91,-83,214,86,45,"FFE18B");
-            Draw(header,art.Button,355,-85,235,112);
-            restart=Label(header,"RESTART",355,-83,235,112,38);
-            Draw(header,null,0,-171,924,29,Ink);
-            progress=Draw(header,null,-455,-171,910,15,"FFBE3C").rectTransform;
+
+            Draw(header,art.Sign,-129,-82,690,106);
+            Label(header,campaign?.Title ?? "CEDAR CABIN",-286,-82,360,86,44);
+            Icon(header,art.Star,-60,-80);
+            score=Label(header,"",92,-82,230,86,44,"FFD766");
+            restart=Draw(header,art.Button,356,-82,236,106).rectTransform;
+            Icon(restart,art.Restart,-73,4);
+            Label(restart,"RESTART",34,2,160,106,32);
+            Draw(header,art.Track,0,-168,948,34);
+            progress=Draw(header,art.Fill,-469,-168,0,24).rectTransform;
             progress.pivot=new Vector2(0,.5f);
+
             chests=new ChestView[level.active];
             for(int i=0;i<chests.Length;i++)
             {
-                float w=948f/chests.Length;
                 var v=chests[i]=new ChestView();
-                var t=v.Root=RectAt(header,"Chest "+i,-474+w*(i+.5f),-345,280,232);
-                t.localScale=Vector3.one*Mathf.Min(1,w/300);
-                v.Lid=Draw(t,art.Lid,0,44,266,70).rectTransform;
-                Draw(t,art.Chest,0,-47,266,112);
-                v.Icon=Draw(t,null,0,67,132,132);
-                v.Count=Label(t,"",0,-64,142,63,42);
-                for(int j=0;j<v.Stars.Length;j++)
+                float x=(i-(chests.Length-1)/2f)*CabinProps.ChestSpacing(chests.Length);
+                var t=RectAt(header,"Chest "+i,x,CabinProps.ChestLine,280,232);
+                t.localScale=Vector3.one*CabinProps.ChestScale(chests.Length);
+                v.Count=Label(t,"",0,6,142,63,46);
+                for(int j=0;j<v.Sparks.Length;j++)
                 {
-                    v.Stars[j]=Draw(t,art.Star,0,0,32,32).rectTransform;
-                    v.Stars[j].gameObject.SetActive(false);
+                    v.Sparks[j]=Icon(t,art.Spark,0,0).rectTransform;
+                    v.Sparks[j].gameObject.SetActive(false);
                 }
             }
-            tray=new Image[level.capacity]; cells=new Image[tray.Length];
-            Draw(footer,art.Frame,0,145,956,220);
-            for(int i=0;i<tray.Length;i++)
-            {
-                float w=910f/tray.Length, x=-455+w*(i+.5f), side=Mathf.Min(w-9,173);
-                cells[i]=Draw(footer,art.Slot,x,147,side,side);
-                tray[i]=Draw(footer,null,x,150,side*.73f,side*.73f);
-            }
+
             string[] labels={"UNDO","HINT","SHUFFLE","+1 SLOT"};
+            Sprite[] icons={art.Undo,art.Hint,art.Shuffle,art.Slot};
             for(int i=0;i<4;i++)
             {
-                var button=Draw(footer,art.Button,(i-1.5f)*240,317,226,100);
-                boosts[i]=Label(button.transform,labels[i],0,0,226,100,36);
+                var plate=Draw(footer,art.Button,(i-1.5f)*240,304,224,132);
+                boosts[i]=new Booster {Plate=plate,Area=plate.rectTransform,
+                    Icon=Icon(plate.transform,icons[i],0,24),Label=Label(plate.transform,labels[i],0,-37,224,50,34)};
             }
-            message=Label(footer,"",0,412,970,78,35,Ink);
-            result=RectAt(canvas.transform,"Result",0,0,760,370);
-            Draw(result,art.Frame,0,0,760,370);
-            Draw(result,art.Star,0,115,80,80);
-            heading=Label(result,"",0,30,730,90,57);
-            Draw(result,art.Button,0,-85,470,116);
-            action=Label(result,"",0,-85,470,116,42);
+            note=Draw(footer,art.Paper,0,412,970,62).rectTransform;
+            note.GetComponent<Image>().color=new Color(1,1,1,.8f);
+            message=Label(note,"",0,1,970,78,37,Ink,false);
+
+            result=RectAt(canvas.transform,"Result",0,0,760,400);
+            Draw(result,null,0,0,6000,6000).color=new Color(.11f,.07f,.12f,.45f);
+            Draw(result,art.Sign,0,0,760,400);
+            star=Icon(result,art.Star,0,125);
+            star.transform.localScale=Vector3.one*1.6f;
+            heading=Label(result,"",0,30,730,90,60);
+            action=Draw(result,art.Button,0,-98,500,120).rectTransform;
+            next=Label(action,"",0,2,500,116,44);
             result.gameObject.SetActive(false);
             Fit();
         }
@@ -163,31 +173,87 @@ namespace BlockyTidy
             Canvas.ForceUpdateCanvases();
         }
 
+        // Call after every camera change: the chests and crates hang from the camera.
+        public void Follow()=>props.Place(camera,canvas.scaleFactor);
+
+        public void Boosters(bool idle,bool undo,bool shuffle,bool extra)
+        {
+            for(int i=0;i<boosts.Length;i++)
+            {
+                bool enabled=i==0?undo:idle && (i==1 || (i==2?shuffle:extra));
+                var b=boosts[i];
+                b.Plate.sprite=enabled ? art.Button : art.Disabled;
+                b.Icon.canvasRenderer.SetAlpha(enabled ? 1:.5f);
+                b.Label.canvasRenderer.SetAlpha(enabled ? 1:.6f);
+            }
+        }
+
+        // The paper strip keeps the message readable when the room is zoomed in behind it.
+        public void Notify(string text)
+        {
+            message.text=text;
+            note.sizeDelta=new Vector2(message.preferredWidth+56,62);
+            note.gameObject.SetActive(text.Length>0);
+        }
+
         public void Land(int slot,bool complete)
         {
             var v=chests[slot];
-            v.Complete=complete;
-            v.TimeLeft=.38f;
+            v.Pop=Pop;
+            // A full chest sparkles when its lid falls instead.
+            if(complete) v.Closing=true;
+            else { v.Burst=Burst; v.Big=false; }
+        }
+
+        void Show(int slot)
+        {
+            var v=chests[slot];
+            v.Count.text=v.Caption;
+            v.Count.fontSize=v.Caption.Length>3 ? 34:46;
+            props.Show(slot,v.Group);
         }
 
         public void Animate(bool reset=false)
         {
-            if(warning) message.transform.localScale=Vector3.one*(1+.045f*Mathf.Sin(Time.time*8));
-            foreach(var v in chests)
+            if(warning) note.localScale=Vector3.one*(1+.045f*Mathf.Sin(Time.time*8));
+            props.Drift();
+            float dt=Time.deltaTime;
+            for(int i=0;i<chests.Length;i++)
             {
-                if(!reset && v.TimeLeft<=0) continue;
-                v.TimeLeft=reset ? 0 : Mathf.Max(0,v.TimeLeft-Time.deltaTime);
-                float f=1-v.TimeLeft/.38f;
-                float bounce=Mathf.Sin(f*Mathf.PI);
-                v.Lid.anchoredPosition=new Vector2(0,44-bounce*(v.Complete?48:12));
-                v.Icon.transform.localScale=Vector3.one*(v.Complete?1-.9f*bounce:1+.23f*bounce);
-                for(int i=0;i<v.Stars.Length;i++)
+                var v=chests[i];
+                if(reset)
                 {
-                    var star=v.Stars[i];
-                    star.gameObject.SetActive(v.TimeLeft>0 && (v.Complete || i%2==0));
-                    float angle=.31f+i*.42f;
-                    star.anchoredPosition=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*(54+f*132);
-                    star.localScale=Vector3.one*bounce*(v.Complete?1.4f:.87f);
+                    v.Hold=v.Pop=v.Thud=v.Burst=0;
+                    v.Closing=false;
+                    v.Lid=v.Group<0 ? 0:1;
+                    Show(i);
+                }
+                bool open=!v.Closing && v.Hold<=0 && v.Group>=0;
+                v.Lid=Mathf.MoveTowards(v.Lid,open ? 1:0,dt/Swing);
+                if(v.Closing && v.Lid==0)
+                {
+                    // Swap to the next order while the lid hides it.
+                    v.Closing=false;
+                    v.Hold=Rest;
+                    v.Thud=Thud;
+                    v.Burst=Burst;
+                    v.Big=true;
+                    Show(i);
+                }
+                else v.Hold-=dt;
+                v.Pop=Mathf.Max(0,v.Pop-dt);
+                v.Thud=Mathf.Max(0,v.Thud-dt);
+                v.Burst=Mathf.Max(0,v.Burst-dt);
+                float pop=Mathf.Sin(Mathf.PI*v.Pop/Pop), thud=Mathf.Sin(Mathf.PI*v.Thud/Thud);
+                props.Pose(i,Mathf.SmoothStep(0,1,v.Lid),1+.2f*pop,.05f*pop+.13f*thud);
+                float f=1-v.Burst/Burst, bounce=Mathf.Sin(f*Mathf.PI);
+                for(int j=0;j<v.Sparks.Length;j++)
+                {
+                    var spark=v.Sparks[j];
+                    spark.gameObject.SetActive(v.Burst>0 && (v.Big || j%2==0));
+                    float angle=.31f+j*.42f;
+                    spark.anchoredPosition=new Vector2(0,v.Big ? 60:105)+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*(54+f*132);
+                    spark.localScale=Vector3.one*bounce*(v.Big?1.4f:.87f);
                 }
             }
         }
@@ -195,36 +261,29 @@ namespace BlockyTidy
         public void Refresh(Session state,Level level,bool blocked)
         {
             score.text=$"{state.Collected} / {level.items.Length}";
-            progress.localScale=new Vector3((float)state.Collected/level.items.Length,1,1);
+            progress.sizeDelta=new Vector2(938f*state.Collected/level.items.Length,24);
             for(int i=0;i<chests.Length;i++)
             {
                 var c=state.Chests[i];
                 var v=chests[i];
-                v.Icon.sprite=c.Order==null ? art.Star : catalog.groups[c.Order.group].icon;
-                v.Count.text=c.Order==null ? "OK" : $"{c.Arrived}/{c.Order.count}";
+                v.Group=c.Order==null ? -1 : c.Order.group;
+                v.Caption=c.Order==null ? "OK" : $"{c.Arrived}/{c.Order.count}";
+                if(!v.Closing) Show(i);
             }
-            for(int i=0;i<tray.Length;i++)
-            {
-                int id=i<state.Tray.Count ? state.Tray[i] : -1;
-                tray[i].enabled=id>=0;
-                if(id>=0)
-                {
-                    tray[i].sprite=catalog.groups[level.items[id].group].icon;
-                    tray[i].color=new Color(1,1,1,state.At(id)==Location.Tray ? 1:.35f);
-                }
-                cells[i].color=id<0 && state.Tray.Count==tray.Length-1 ? new Color(1,.48f,.45f) : Color.white;
-            }
+            bool last=state.Tray.Count==slots-1;
+            for(int i=0;i<slots;i++) props.Warn(i,last && i==slots-1);
             bool won=state.Result==Outcome.Won;
             result.gameObject.SetActive(state.Result!=Outcome.Playing);
             heading.text=won ? (campaign?.Last==true?"Room tidy! All clear!":"Room tidy!") : "Tray full!";
-            action.text=won && campaign!=null ? (campaign.Last?"PLAY FROM START":"NEXT LEVEL") : "TRY AGAIN";
-            warning=state.Result==Outcome.Playing && state.Tray.Count>0 && state.Tray.Count==tray.Length-1;
-            message.transform.localScale=Vector3.one;
+            next.text=won && campaign!=null ? (campaign.Last?"PLAY FROM START":"NEXT LEVEL") : "TRY AGAIN";
+            warning=state.Result==Outcome.Playing && state.Tray.Count>0 && last;
+            star.color=won ? Color.white : new Color(.45f,.42f,.5f);
+            note.localScale=Vector3.one;
             message.color=VoxelRoom.Tint(blocked || warning ? "9A3425" : Ink);
-            message.text=state.Result!=Outcome.Playing ? "" : blocked ? "Take the top item first" :
+            Notify(state.Result!=Outcome.Playing ? "" : blocked ? "Take the top item first" :
                 warning ? "Only one space left!" : campaign?.Index==0 ?
                 (state.Collected>=3 ? "Now collect the logs" : state.Tray.Count>0 ? "Logs wait in the tray. Tap the apples!" : "Tap three apples to fill the chest") :
-                campaign?.Index==1 ? "Take the bright items to uncover the dim ones" : "Tap items to fill the matching chests";
+                campaign?.Index==1 ? "Take the bright items to uncover the dim ones" : "Tap items to fill the matching chests");
         }
     }
 }

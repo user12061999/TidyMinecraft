@@ -6,6 +6,7 @@ namespace BlockyTidy
     {
         public const float Grid=.25f, Base=.06f, Step=.82f;
         public static readonly Quaternion View=Quaternion.Euler(35.264f,45,0);
+        public static readonly Color Glow=new Color(1.22f,1.16f,1.08f,1); // Brightens pieces that can be taken.
         public static Color Tint(string hex)
         {
             ColorUtility.TryParseHtmlString("#"+hex,out var color);

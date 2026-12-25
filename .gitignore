@@ -25,6 +25,7 @@
 *.log
 .DS_Store
 Thumbs.db
+__pycache__/
 
 # Signing and local environment files
 *.keystore
