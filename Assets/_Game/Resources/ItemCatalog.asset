@@ -16,6 +16,11 @@ MonoBehaviour:
   workshop: {fileID: 2447175158959029121, guid: 427d7edd115380043bc8d3cd5afda5f2, type: 3}
   dim: {fileID: 2100000, guid: a4a3151dd99e24143ba87510ee00a698, type: 2}
   voxel: {fileID: 2100000, guid: b5dc448ac398ffa43b925e6cde2a77d6, type: 2}
+  soft: {fileID: 2100000, guid: e2b96f4d07a84c35b1f8c0d9a3e75b64, type: 2}
+  chest: {fileID: 4300000, guid: a4c1f7e25b8d4936ae07c3d2f1986b50, type: 2}
+  lid: {fileID: 4300000, guid: b71e4d9035fa42c88d26f0a59c3b7e14, type: 2}
+  crate: {fileID: 4300000, guid: c93a5e6f18d74b20b4f1927ed6058ac3, type: 2}
+  shelf: {fileID: 4300000, guid: d05f8b2c7ae1469397e4b8361fd2c07a, type: 2}
   groups:
   - name: Apple
     prefab: {fileID: 6398087328167682331, guid: 16b078976f5b23942b137625e7ddab3d, type: 3}

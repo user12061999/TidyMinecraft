@@ -21,6 +21,7 @@ namespace BlockyTidy
         {
             if(hinted>=0) Shade(hinted);
             hinted=-1;
+            lighting.Point(null);
         }
 
         void RefreshBoosters()
@@ -64,8 +65,9 @@ namespace BlockyTidy
                 }
                 hinted=route[0]-1;
                 var tint=new MaterialPropertyBlock();
-                tint.SetColor("_Tint",new Color(2.6f,2.4f,.52f,1));
+                tint.SetColor("_Tint",new Color(1.9f,1.7f,.8f,1));
                 pieces[hinted].GetComponent<MeshRenderer>().SetPropertyBlock(tint);
+                lighting.Point(pieces[hinted]);
                 hud.Notify("Tap the highlighted "+catalog.groups[level.items[hinted].group].name);
                 return;
             }

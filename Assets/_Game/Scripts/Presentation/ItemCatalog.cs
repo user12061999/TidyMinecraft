@@ -20,6 +20,16 @@ namespace BlockyTidy
         public Material dim;
         [Tooltip("Shared by the HUD chests, crates and sky.")]
         public Material voxel;
+        [Tooltip("Soft shade under things and lantern glow.")]
+        public Material soft;
+        [Header("HUD models")]
+        public Mesh chest;
+        [Tooltip("Shut, with its hinge at the origin.")]
+        public Mesh lid;
+        public Mesh crate;
+        [Tooltip("Stretched to fit the chests or crates.")]
+        public Mesh shelf;
+        [Header("Items")]
         [Tooltip("Array indices are saved group IDs. Append new entries; don't reorder existing ones.")]
         public Entry[] groups;
         public static ItemCatalog Load() => Resources.Load<ItemCatalog>("ItemCatalog");

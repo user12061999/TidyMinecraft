@@ -37,3 +37,7 @@ Chờ đồ bay xong trước khi dùng. **Restart** khôi phục bố cục và
 - **Winning order**: tìm được một cách thắng theo luật rương, khay và vật phẩm che nhau. Kiểm tra bằng Playtest để xác nhận vùng chạm thực tế.
 - **No winning order**: đã thử hết các lựa chọn khi chờ từng lượt hoàn tất. Thử đưa đơn của các món phía trên lên trước hoặc tăng sức chứa khay.
 - **Search limit reached**: chưa kết luận được. Công cụ giới hạn tìm kiếm ở 20.000 lượt thử, 500 ms hoặc độ sâu 512 lượt để tránh giữ Unity Editor quá lâu.
+
+## Đổi hình vật phẩm, phòng và rương
+
+Các mesh trong `Assets/_Game/Prefabs/Models` được tạo bằng `Tools/VoxelModels` (cần Python có `numpy` và `numba`). Sửa hình hoặc màu trong `items.py`, `room.py` hoặc `hud.py`, rồi chạy `python Tools/VoxelModels/build.py`. Unity tự nạp lại mesh, prefab và ItemCatalog giữ nguyên liên kết. Biểu tượng trên bảng vật phẩm là ảnh riêng trong `Assets/_Game/Prefabs/Items`.

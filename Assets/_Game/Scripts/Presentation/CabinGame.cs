@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 namespace BlockyTidy
 {
@@ -15,10 +16,12 @@ namespace BlockyTidy
         CabinHud hud;
         Campaign campaign;
         CabinSound sound;
+        CabinLight lighting;
         Transform board;
         MaterialPropertyBlock glow;
         Camera cam;
         Transform[] pieces;
+        MeshRenderer[] feet; // Shade on the floor under each piece.
         readonly Dictionary<Collider,int> hits = new Dictionary<Collider,int>();
         readonly HashSet<int> moving = new HashSet<int>();
         Rect safe;
@@ -52,6 +55,8 @@ namespace BlockyTidy
             cam.transform.rotation=VoxelRoom.View;
             cam.clearFlags=CameraClearFlags.SolidColor;
             cam.backgroundColor=VoxelRoom.Tint("C1E4DF");
+            cam.nearClipPlane=6; // Keeps shadows sharp. Flying pieces pass at 8.
+            lighting=new CabinLight(transform,catalog.soft);
             LoadBoard();
 #if UNITY_EDITOR
             if(draft && UnityEditor.SessionState.GetBool("BlockyTidy.Auto",false))
@@ -77,15 +82,19 @@ namespace BlockyTidy
             board=new GameObject("Board").transform;
             board.SetParent(transform,false);
             cam.backgroundColor=VoxelRoom.Tint(level.workshop?"B5C7E8":"C1E4DF");
-            VoxelRoom.Arrange(Instantiate(catalog.Room(level.workshop),board).transform,level);
+            var room=Instantiate(catalog.Room(level.workshop),board).transform;
+            VoxelRoom.Arrange(room,level);
+            lighting.Dress(room);
             hud=new CabinHud(transform,cam,level,catalog,campaign);
             seats=new float[level.items.Length];
             pieces=new Transform[level.items.Length];
+            feet=new MeshRenderer[level.items.Length];
             dimmed=new bool[pieces.Length];
             for(int i=0;i<pieces.Length;i++)
             {
                 pieces[i]=Instantiate(catalog.Get(level.items[i].group).prefab,board).transform;
                 hits.Add(pieces[i].GetComponent<Collider>(),i);
+                feet[i]=lighting.Foot(board,level.items[i]);
             }
             Restart();
         }
@@ -142,6 +151,7 @@ namespace BlockyTidy
                 entry.Key.enabled=true;
                 dimmed[entry.Value]=state.Blocked(entry.Value);
                 Shade(entry.Value);
+                Ground(entry.Value);
             }
             zoom=1;
             pan=Vector2.zero;
@@ -156,6 +166,14 @@ namespace BlockyTidy
             var renderer=pieces[i].GetComponent<MeshRenderer>();
             renderer.sharedMaterial=dimmed[i] ? catalog.dim : entry.prefab.GetComponent<MeshRenderer>().sharedMaterial;
             renderer.SetPropertyBlock(dimmed[i]?null:glow);
+        }
+
+        // Pieces shade the room only while they stand in it.
+        void Ground(int i)
+        {
+            bool standing=state.At(i)==Location.Board;
+            feet[i].enabled=standing && level.items[i].layer==0;
+            pieces[i].GetComponent<MeshRenderer>().shadowCastingMode=standing ? ShadowCastingMode.On : ShadowCastingMode.Off;
         }
 
         void FitCamera()
@@ -176,6 +194,7 @@ namespace BlockyTidy
         {
             if (safe!=Screen.safeArea) { hud.Fit(); FitCamera(); }
             hud.Animate();
+            lighting.Animate();
             if(shaking>=0)
             {
                 shakeLeft-=Time.deltaTime;
@@ -297,6 +316,7 @@ namespace BlockyTidy
             for(int i=0;i<pieces.Length;i++)
             {
                 var where=state.At(i);
+                Ground(i);
                 if(dimmed[i] && !state.Blocked(i))
                 {
                     dimmed[i]=false;
@@ -359,6 +379,7 @@ namespace BlockyTidy
         {
             hud?.Dispose();
             sound?.Dispose();
+            lighting?.Dispose();
         }
     }
 }

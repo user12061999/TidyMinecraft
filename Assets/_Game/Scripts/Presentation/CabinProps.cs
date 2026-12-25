@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace BlockyTidy
@@ -18,56 +19,13 @@ namespace BlockyTidy
             public float ItemScale;
         }
 
-        // Boxes with flat normals. Vertex alpha selects the grain in Cedar.shader: 0 flecks, 1 long boards.
-        sealed class Blocks
-        {
-            readonly List<Vector3> vertices=new List<Vector3>(), normals=new List<Vector3>();
-            readonly List<Color32> colors=new List<Color32>();
-            readonly List<int> triangles=new List<int>();
-
-            public void Add(float x,float y,float z,float w,float h,float d,string hex,float grain=0)
-            {
-                var color=VoxelRoom.Tint(hex);
-                color.a=grain;
-                var half=new Vector3(w,h,d)/2;
-                for(int axis=0;axis<3;axis++)
-                for(int side=-1;side<2;side+=2)
-                {
-                    Vector3 n=Vector3.zero, u=Vector3.zero;
-                    n[axis]=side;
-                    u[(axis+1)%3]=1;
-                    var v=Vector3.Cross(n,u);
-                    int first=vertices.Count;
-                    for(int i=0;i<4;i++)
-                    {
-                        var corner=n+u*(i==1 || i==2 ? 1:-1)+v*(i>1 ? 1:-1);
-                        vertices.Add(new Vector3(x,y,z)+Vector3.Scale(half,corner));
-                        normals.Add(n);
-                        colors.Add(color);
-                    }
-                    triangles.AddRange(new[]{first,first+1,first+2,first,first+2,first+3});
-                }
-            }
-
-            public Mesh Build(string name)
-            {
-                var mesh=new Mesh {name=name};
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetColors(colors);
-                mesh.SetTriangles(triangles,0);
-                return mesh;
-            }
-        }
-
         // Shelf tops, measured from the top and the bottom of the safe area.
         public const float ChestLine=-410, CrateLine=89;
-        const float ChestSize=112, CrateSize=118, RigDepth=14, SkyDepth=80, Grain=.75f; // Sizes: HUD units per model unit.
-        const float Margin=.002f, Cell=.076f;
-        const float ChestW=2, ChestH=.84f, ChestD=.92f, CrateW=1.5f, CrateH=.56f, CrateD=1.06f, CrateGap=1.56f;
-        const string Dark="54302F", Hole="2E1E27", Inside="7A4431", Rim="F0B56C", Gold="F6B533", Shine="FFE585";
-        static readonly string[] Planks={"CC7F42","B8662F","D68F4C"};
-        static readonly int[] Sides={-1,1}, CloudHeights={330,-400,250,-330};
+        const float ChestSize=112, CrateSize=118, RigDepth=14, SkyDepth=80; // Sizes: HUD units per model unit.
+        const float Margin=.002f, Cell=.06f;
+        const float CrateGap=1.56f;
+        static readonly Vector3 Hinge=new Vector3(0,.89f,.46f); // Of the chest lid.
+        static readonly int[] CloudHeights={330,-400,250,-330};
         // Turn samples the way the pieces stand in the room.
         static readonly Quaternion Facing=Quaternion.Euler(0,-30,0);
         static readonly int TintId=Shader.PropertyToID("_Tint");
@@ -96,31 +54,34 @@ namespace BlockyTidy
             top.localScale=Vector3.one*ChestSize;
             bottom.localScale=Vector3.one*CrateSize;
 
-            Mesh box=Bake("Chest",ChestBox), lid=Bake("Chest lid",ChestLid), crate=Bake("Crate",CrateBox);
             chests=new ChestModel[level.active];
             float spacing=ChestSpacing(chests.Length);
-            Model("Shelf",top,Bake("Chest shelf",b=>Shelf(b,(spacing*chests.Length+20)/ChestSize,1.22f)));
+            Model("Shelf",top,Shelf((spacing*chests.Length+20)/ChestSize));
+            var chestShade=Shade("Chest shade",.96f,.42f,.34f);
             for(int i=0;i<chests.Length;i++)
             {
                 var c=chests[i]=new ChestModel {Root=Group("Chest "+i,top)};
                 c.Root.localPosition=Vector3.right*((i-(chests.Length-1)/2f)*spacing/ChestSize);
                 c.Root.localScale=Vector3.one*ChestScale(chests.Length);
+                SoftMesh.Show(chestShade,c.Root,catalog.soft);
                 c.Body=Group("Body",c.Root);
-                c.Box=Model("Box",c.Body,box);
-                c.Cover=Model("Lid",c.Body,lid);
+                c.Box=Model("Box",c.Body,catalog.chest);
+                c.Cover=Model("Lid",c.Body,catalog.lid);
                 c.Lid=c.Cover.transform;
-                c.Lid.localPosition=new Vector3(0,ChestH+.05f,ChestD/2);
+                c.Lid.localPosition=Hinge;
                 c.Item=Model("Sample",c.Root,null);
                 c.Sample=c.Item.transform;
                 Show(i,-1);
             }
 
             crates=new MeshRenderer[level.capacity];
-            crateScale=Mathf.Min(1,956f/crates.Length/(CrateSize*CrateGap));
-            Model("Shelf",bottom,Bake("Crate shelf",b=>Shelf(b,Mathf.Min(968f/CrateSize,crates.Length*CrateGap*crateScale+.4f),1.3f)));
+            crateScale=Mathf.Min(1,930f/crates.Length/(CrateSize*CrateGap));
+            float width=Mathf.Min(968f/CrateSize,crates.Length*CrateGap*crateScale+.4f);
+            Model("Shelf",bottom,Shelf(width));
+            SoftMesh.Show(Shade("Crate shade",width/2-.28f,.5f,.28f),bottom,catalog.soft);
             for(int i=0;i<crates.Length;i++)
             {
-                crates[i]=Model("Crate "+i,bottom,crate);
+                crates[i]=Model("Crate "+i,bottom,catalog.crate);
                 crates[i].transform.localPosition=Vector3.right*CrateX(i);
                 crates[i].transform.localScale=Vector3.one*crateScale;
             }
@@ -150,14 +111,13 @@ namespace BlockyTidy
             model.AddComponent<MeshFilter>().sharedMesh=mesh;
             var renderer=model.AddComponent<MeshRenderer>();
             renderer.sharedMaterial=catalog.voxel;
+            renderer.shadowCastingMode=ShadowCastingMode.Off; // They hang above the room.
             return renderer;
         }
 
-        Mesh Bake(string name,Action<Blocks> draw)
+        Mesh Shade(string name,float x,float z,float fade)
         {
-            var blocks=new Blocks();
-            draw(blocks);
-            var mesh=blocks.Build(name);
+            var mesh=new SoftMesh().Shade(Vector3.up*.004f,x,z,fade,.58f).Build(name);
             meshes.Add(mesh);
             return mesh;
         }
@@ -168,83 +128,18 @@ namespace BlockyTidy
             renderer.SetPropertyBlock(block);
         }
 
-        // Models face -Z and stand on Y=0.
-        static void ChestBox(Blocks b)
+        // A copy of the shelf with its ends moved apart. Only the middle stretches.
+        Mesh Shelf(float width)
         {
-            const float front=-ChestD/2;
-            b.Add(0,.05f,0,ChestW-.06f,.1f,ChestD-.06f,Dark);
-            b.Add(0,.12f,0,ChestW-.2f,.03f,ChestD-.2f,Hole);
-            for(int i=0;i<3;i++)
-            {
-                float y=.22f+.245f*i;
-                b.Add(0,y,-(ChestD-.1f)/2,ChestW-.12f,.225f,.1f,Planks[i],Grain);
-                b.Add(0,y,(ChestD-.1f)/2,ChestW-.12f,.225f,.1f,Inside,Grain);
-                foreach(int s in Sides) b.Add(s*(ChestW-.1f)/2,y,0,.1f,.225f,ChestD-.12f,Planks[(i+1)%3],Grain);
-            }
-            foreach(int s in Sides)
-            {
-                // Dark boards behind the planks show through as seams.
-                b.Add(0,.45f,s*(ChestD-.1f)/2,ChestW-.14f,.7f,.07f,Dark);
-                b.Add(s*(ChestW-.1f)/2,.45f,0,.07f,.7f,ChestD-.14f,Dark);
-                foreach(int r in Sides) b.Add(s*(ChestW-.14f)/2,.4f,r*(ChestD-.14f)/2,.18f,.8f,.18f,Dark);
-                b.Add(0,ChestH,s*(ChestD-.1f)/2,ChestW+.04f,.08f,.14f,Rim);
-                b.Add(s*(ChestW-.1f)/2,ChestH,0,.14f,.08f,ChestD-.1f,Rim);
-                b.Add(s*.7f,.44f,front-.01f,.18f,.9f,.08f,Gold);
-                b.Add(s*.7f,.885f,front+.05f,.18f,.03f,.19f,Shine);
-                b.Add(s*.7f,.7f,front-.055f,.08f,.08f,.03f,Shine);
-                b.Add(s*.7f,.15f,front-.055f,.08f,.08f,.03f,Shine);
-            }
-            b.Add(0,.43f,front-.005f,1.1f,.6f,.06f,"B06C22");
-            b.Add(0,.43f,front-.02f,1.02f,.52f,.06f,"37232B");
-        }
-
-        // The origin is the hinge along the back edge.
-        static void ChestLid(Blocks b)
-        {
-            const float mid=-ChestD/2, front=-ChestD;
-            b.Add(0,.085f,mid,ChestW,.1f,ChestD,Planks[1],Grain);
-            b.Add(0,.17f,mid,ChestW-.02f,.12f,ChestD-.1f,Planks[0],Grain);
-            b.Add(0,.265f,mid,ChestW-.12f,.09f,ChestD-.3f,Planks[2],Grain);
-            b.Add(0,.004f,mid,ChestW-.2f,.03f,ChestD-.2f,"2F5F6B");
-            foreach(int s in Sides)
-            {
-                b.Add(0,0,mid+s*(ChestD-.1f)/2,ChestW+.04f,.07f,.14f,Rim);
-                b.Add(s*(ChestW-.1f)/2,0,mid,.14f,.07f,ChestD-.1f,Rim);
-                b.Add(s*(ChestW-.12f)/2,.135f,mid,.18f,.2f,ChestD+.02f,Dark);
-                b.Add(s*.7f,.17f,mid,.18f,.29f,ChestD-.02f,Gold);
-                b.Add(s*.7f,.32f,mid,.18f,.03f,ChestD-.28f,Shine);
-                b.Add(s*.7f,.13f,front-.01f,.18f,.2f,.08f,Gold);
-                b.Add(s*.7f,.13f,front-.055f,.08f,.08f,.03f,Shine);
-            }
-            b.Add(0,.01f,front-.05f,.34f,.3f,.1f,Gold);
-            b.Add(0,.04f,front-.105f,.24f,.18f,.03f,Shine);
-            b.Add(0,.02f,front-.125f,.08f,.12f,.02f,Dark);
-        }
-
-        static void CrateBox(Blocks b)
-        {
-            const float front=-(CrateD-.09f)/2;
-            b.Add(0,.04f,0,CrateW-.04f,.08f,CrateD-.04f,Dark);
-            b.Add(0,.09f,0,CrateW-.16f,.03f,CrateD-.16f,Hole);
-            foreach(int s in Sides)
-            {
-                b.Add(s*(CrateW-.09f)/2,CrateH/2+.02f,0,.09f,CrateH-.08f,CrateD-.1f,Inside,Grain);
-                b.Add(0,CrateH,s*(CrateD-.09f)/2,CrateW,.08f,.13f,Rim);
-                b.Add(s*(CrateW-.09f)/2,CrateH,0,.13f,.08f,CrateD-.1f,Rim);
-                foreach(int r in Sides) b.Add(s*(CrateW-.12f)/2,(CrateH-.04f)/2,r*(CrateD-.12f)/2,.15f,CrateH-.04f,.15f,Dark);
-            }
-            b.Add(0,CrateH/2+.02f,-front,CrateW-.06f,CrateH-.08f,.09f,Inside,Grain);
-            b.Add(0,.17f,front,CrateW-.06f,.19f,.09f,Planks[1],Grain);
-            b.Add(0,.39f,front,CrateW-.06f,.2f,.09f,Planks[0],Grain);
-            b.Add(0,.28f,front,CrateW-.08f,.4f,.06f,Dark);
-        }
-
-        static void Shelf(Blocks b,float width,float depth)
-        {
-            b.Add(0,-.07f,0,width,.14f,depth,"7B442F",Grain);
-            b.Add(0,-.02f,0,width-.02f,.05f,depth-.02f,"A0603C",Grain);
-            b.Add(0,-.13f,-depth/2+.01f,width-.1f,.04f,.06f,Dark);
-            foreach(int s in Sides) b.Add(s*(width/2-.06f),-.06f,0,.14f,.18f,depth+.03f,Dark);
+            var mesh=Object.Instantiate(catalog.shelf);
+            var vertices=mesh.vertices;
+            float shift=width/2-mesh.bounds.extents.x, inner=mesh.bounds.extents.x-.5f;
+            for(int i=0;i<vertices.Length;i++)
+                vertices[i].x+=Mathf.Clamp(vertices[i].x/inner,-1,1)*shift;
+            mesh.vertices=vertices;
+            mesh.RecalculateBounds();
+            meshes.Add(mesh);
+            return mesh;
         }
 
         // Screen-facing rectangles in a unit square, shaded from low to high. The square is shrunk into one
@@ -300,7 +195,7 @@ namespace BlockyTidy
 
         // World poses for travelling pieces: above a chest, or inside a crate. A fractional index lies between crates.
         public Seat Chest(int slot)=>At(chests[slot].Root,new Vector3(0,.92f,-.12f),1.02f);
-        public Seat Crate(float index)=>At(bottom,new Vector3(CrateX(index),.2f*crateScale,-.02f),crateScale);
+        public Seat Crate(float index)=>At(bottom,new Vector3(CrateX(index),.2f*crateScale,.06f*crateScale),crateScale);
 
         public void Warn(int slot,bool on)=>Tint(crates[slot],on ? new Color(1.32f,.68f,.62f) : Color.white);
 
